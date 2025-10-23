@@ -170,6 +170,13 @@ def ensure_utc_naive(value: Optional[datetime]) -> Optional[datetime]:
     return value.replace(tzinfo=None)
 
 
+def extract_sample_timestamp(sample) -> Optional[datetime]:
+    timestamp = getattr(sample, "timestamp", None)
+    if timestamp is None:
+        timestamp = getattr(sample, "timeStamp", None)
+    return ensure_utc_naive(timestamp)
+
+
 def extract_disk_capacity_bytes(vm: vim.VirtualMachine) -> float:
     config = getattr(vm, "config", None)
     if not config:
@@ -307,7 +314,8 @@ def query_perf_metrics(
 
     samples: List[Dict[str, object]] = []
     entity_metric = entity_metrics[0]
-    timestamps = [ensure_utc_naive(sample.timeStamp) for sample in entity_metric.sampleInfo]
+    sample_infos = getattr(entity_metric, "sampleInfo", []) or []
+    timestamps = [extract_sample_timestamp(sample) for sample in sample_infos]
     for index, timestamp in enumerate(timestamps):
         values: Dict[str, object] = {"timestamp": timestamp}
         for metric_series in entity_metric.value:
@@ -428,7 +436,7 @@ def main() -> None:
         perf_manager = content.perfManager
         counter_lookup = build_perf_counter_lookup(perf_manager)
 
-        end_time = datetime.utcnow().replace(tzinfo=timezone.utc)
+        end_time = datetime.now(timezone.utc)
         start_time = end_time - timedelta(days=REPORT_WINDOW_DAYS)
 
         summary_rows: List[Dict[str, object]] = []
